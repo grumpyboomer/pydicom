@@ -509,6 +509,17 @@ def encode_string(value: str, encodings: Sequence[str]) -> bytes:
         is set to ``RAISE`` and `value` could not be encoded with the
         supplied encodings.
     """
+    if len(encodings) > 1 and any(ord(c) in TEXT_VR_DELIMS for c in value):
+        # A delimiter (CR, LF, TAB or FF) resets the encoding to the first
+        # one (PS3.5, 6.1.2.5.3), and `decode_bytes` decodes each line on its
+        # own, so each line needs its own escape sequence.
+        lines = re.split("([\t\n\f\r])", value)
+        return b"".join(
+            line.encode(default_encoding) if i % 2 else encode_string(line, encodings)
+            for i, line in enumerate(lines)
+            if line
+        )
+
     for i, encoding in enumerate(encodings):
         try:
             encoded = _encode_string_impl(value, encoding)

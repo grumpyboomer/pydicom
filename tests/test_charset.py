@@ -638,3 +638,33 @@ def test_iso_ir_58_gb2312_escape_sequence():
     ds_out = dcmread(bio, force=True)
     assert str(ds_out.PatientName) == "Zhang^XiaoDong=\u5f20^\u5c0f\u4e1c"
     assert ds_out.StudyDescription == "\u80f8\u90e8"
+
+
+@pytest.mark.parametrize(
+    "charset, value",
+    [
+        ("ISO 2022 IR 149", "\ud64d\uae38\ub3d9\r\n\ud64d\uae38\ub3d9"),
+        ("ISO 2022 IR 149", "Hong\r\n\ud64d\uae38\ub3d9"),
+        ("ISO 2022 IR 58", "\u5f20\u5c0f\u4e1c\r\n\u80f8\u90e8\t\u80f8\u90e8"),
+        ("ISO 2022 IR 87", "\u5c71\u7530\r\n\u592a\u90ce"),
+    ],
+)
+def test_multi_line_text_with_code_extensions(charset, value):
+    """Each line of a text value is written with its own escape sequence,
+    as delimiters reset the encoding when reading."""
+    from io import BytesIO
+
+    encodings = pydicom.charset.convert_encodings(["", charset])
+    encoded = pydicom.charset.encode_string(value, encodings)
+    decoded = pydicom.charset.decode_bytes(
+        encoded, encodings, pydicom.valuerep.TEXT_VR_DELIMS
+    )
+    assert decoded == value
+
+    ds = pydicom.Dataset()
+    ds.SpecificCharacterSet = ["", charset]
+    ds.StudyComments = value
+    bio = BytesIO()
+    ds.save_as(bio, implicit_vr=False, little_endian=True)
+    bio.seek(0)
+    assert dcmread(bio, force=True).StudyComments == value
